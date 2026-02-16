@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Montserrat:wght@700;800;900&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --accent: #7B61FF; 
+            --glass: rgba(255, 255, 255, 0.02);
+            --border: rgba(255, 255, 255, 0.08);
+            --st-success: #00FF88; --st-error: #FF4747; --st-info: #00A3FF;
+            --radius-main: 12px; --radius-btn: 8px;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; }
+        body { background: #000; height: 100vh; width: 100vw; color: white; overflow: hidden; }
+
+        .bg-layer { position: fixed; inset: 0; background: url('bg.jpg') no-repeat center center; background-size: cover; filter: blur(25px) brightness(0.4); opacity: 0; transform: scale(1.1); transition: 1.5s ease; z-index: 1; }
+        .vignette { position: fixed; inset: 0; background: radial-gradient(circle, transparent 20%, rgba(0,0,0,0.4) 100%); z-index: 2; pointer-events: none; opacity: 0; transition: 1.5s; }
+        
+        .titlebar { position: fixed; top: 0; left: 0; right: 0; height: 60px; display: flex; justify-content: flex-end; align-items: center; padding: 0 30px; -webkit-app-region: drag; z-index: 10001; }
+        .ctrl { -webkit-app-region: no-drag; cursor: pointer; margin-left: 20px; opacity: 0.3; transition: 0.3s; }
+        .ctrl:hover { opacity: 1; color: var(--accent); }
+
+        .live-clock { position: fixed; bottom: 20px; right: 30px; font-family: 'Montserrat'; font-weight: 600; font-size: 10px; opacity: 0.25; letter-spacing: 1.5px; z-index: 100; pointer-events: none; text-transform: uppercase; }
+
+        #loader { position: fixed; inset: 0; background: #0a0a0c; z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; transition: 0.8s ease; }
+        .spinner { width: 50px; height: 50px; border: 3px solid rgba(255,255,255,0.03); border-top: 3px solid var(--accent); border-radius: 50%; animation: spin 1s linear infinite; margin-bottom: 25px; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        .skip-btn { background: none; border: 1px solid rgba(255,255,255,0.1); color: rgba(255,255,255,0.3); padding: 8px 20px; border-radius: 20px; cursor: pointer; font-size: 10px; font-family: 'Montserrat'; font-weight: 700; transition: 0.3s; margin-top: 20px; text-transform: uppercase; letter-spacing: 1px; }
+        .skip-btn:hover { border-color: var(--accent); color: white; }
+
+        .app-container { position: relative; z-index: 10; display: flex; width: 100%; height: 100%; background: rgba(10, 10, 12, 0.4); opacity: 0; transform: translateY(10px); transition: 1.2s ease; }
+        body.ready .bg-layer, body.ready .vignette { opacity: 1; }
+        body.ready .bg-layer { transform: scale(1); }
+        body.ready .app-container { opacity: 1; transform: translateY(0); }
+        body.ready #loader { opacity: 0; pointer-events: none; }
+
+        .sidebar { width: 80px; min-width: 80px; background: var(--glass); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding: 80px 0 40px 0; }
+        .nav-group { flex: 1; display: flex; flex-direction: column; justify-content: center; gap: 40px; }
+        .nav-item { color: rgba(255,255,255,0.2); cursor: pointer; transition: 0.3s; position: relative; display: flex; align-items: center; justify-content: center; width: 100%; }
+        .nav-item.active, .nav-item:hover { color: var(--accent); }
+        .nav-item.active::before { content: ''; position: absolute; left: 0; width: 3px; height: 20px; background: var(--accent); border-radius: 0 4px 4px 0; box-shadow: 0 0 15px var(--accent); }
+
+        .main-content { flex: 1; position: relative; }
+        .screen { position: absolute; inset: 0; padding: 0 80px; display: none; flex-direction: column; justify-content: center; }
+        .screen.active { display: flex; animation: slideUp 0.6s ease-out; }
+        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+
+        h1 { font-family: 'Montserrat'; font-size: 60px; font-weight: 900; line-height: 0.9; margin-bottom: 20px; }
+        .badge { font-family: 'Montserrat'; color: var(--accent); font-size: 11px; letter-spacing: 4px; font-weight: 800; margin-bottom: 10px; }
+
+        .btn-play { width: fit-content; padding: 18px 50px; background: var(--accent); color: white; border: none; border-radius: var(--radius-btn); font-family: 'Montserrat'; font-weight: 800; cursor: pointer; transition: 0.3s; text-transform: uppercase; letter-spacing: 1px; }
+        .btn-play:hover { transform: translateY(-2px); filter: brightness(1.2); }
+        .btn-stop { background: rgba(255,71,71,0.1); color: #ff4747; border: 1px solid rgba(255,71,71,0.2); margin-left: 10px; }
+        .btn-stop:hover { background: rgba(255,71,71,0.2); color: #ff6e6e; }
+
+        .back-link { display: flex; align-items: center; gap: 10px; color: var(--accent); font-size: 11px; font-weight: 800; cursor: pointer; margin-bottom: 25px; text-transform: uppercase; transition: 0.2s; }
+        .back-link:hover { opacity: 0.7; transform: translateX(-5px); }
+
+        .config-input { width: 100%; padding: 14px 20px; background: rgba(0,0,0,0.4); border: 1px solid var(--border); border-radius: var(--radius-btn); color: white; font-size: 14px; font-weight: 600; outline: none; transition: 0.3s; }
+        .config-input:focus { border-color: var(--accent); box-shadow: 0 0 15px rgba(123, 97, 255, 0.1); }
+
+        .game-grid { display: flex; gap: 20px; flex-wrap: wrap; }
+        .game-card { width: 380px; height: 220px; border-radius: var(--radius-main); border: 1px solid var(--border); position: relative; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; justify-content: flex-end; padding: 35px; transition: 0.4s; }
+        .game-card:hover { transform: translateY(-8px); border-color: var(--accent); }
+        .game-card-bg { position: absolute; inset: 0; background-size: cover; background-position: center; filter: blur(5px) brightness(0.4); z-index: 0; transition: 0.5s; }
+        .game-card:hover .game-card-bg { filter: blur(0px) brightness(0.6); transform: scale(1.05); }
+        .game-card-info { position: relative; z-index: 1; }
+        .game-card-info h3 { font-family: 'Montserrat'; font-size: 24px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 5px; }
+        .game-card-info p { font-size: 13px; opacity: 0.5; font-weight: 500; line-height: 1.4; }
+
+        .sub-view { display: none; flex-direction: column; animation: fadeIn 0.4s ease; }
+        .sub-view.active { display: flex; }
+        .tools-panel { display: none; flex-direction: column; justify-content: center; }
+        .tools-panel.active { display: flex; }
+        .tool-config-card { background: var(--glass); border: 1px solid var(--border); padding: 45px; border-radius: var(--radius-main); backdrop-filter: blur(20px); width: 100%; max-width: 580px; }
+
+        .dropper { position: relative; width: 100%; }
+        .drop-btn { width: 100%; padding: 14px 20px; background: rgba(0,0,0,0.4); border: 1px solid var(--border); border-radius: var(--radius-btn); color: white; cursor: pointer; display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: 14px; }
+        .drop-menu { position: absolute; bottom: 110%; left: 0; width: 100%; background: #161618; border: 1px solid var(--border); border-radius: var(--radius-btn); display: none; overflow: hidden; z-index: 100; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        .drop-menu.open { display: block; }
+        .drop-item { padding: 12px 20px; cursor: pointer; font-size: 13px; transition: 0.2s; }
+        .drop-item:hover { background: var(--accent); }
+
+        .setting-box { display: flex; justify-content: space-between; align-items: center; background: var(--glass); padding: 25px 30px; border-radius: var(--radius-main); border: 1px solid var(--border); max-width: 800px; margin-bottom: 15px; }
+        .switch { position: relative; width: 46px; height: 24px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; inset: 0; background-color: rgba(255,255,255,0.1); transition: .4s; border-radius: 24px; }
+        .slider:before { position: absolute; content: ""; height: 18px; width: 18px; left: 3px; bottom: 3px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: var(--accent); }
+        input:checked + .slider:before { transform: translateX(22px); }
+
+        .table-wrapper { margin-top: 20px; height: 350px; overflow-y: auto; border-radius: var(--radius-main); }
+        table { width: 100%; border-collapse: separate; border-spacing: 0 8px; }
+        td { padding: 18px; font-size: 13px; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); background: rgba(255,255,255,0.02); }
+        
+        #notify-container { position: fixed; top: 80px; right: 30px; z-index: 20000; display: flex; flex-direction: column; gap: 10px; }
+        .notify { padding: 15px 25px; background: rgba(20,20,22,0.95); border-left: 4px solid var(--accent); border-radius: 4px; color: white; font-size: 13px; font-weight: 600; transform: translateX(120%); transition: 0.5s; }
+        .notify.show { transform: translateX(0); }
+        
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    </style>
+</head>
+<body>
+
+    <div class="bg-layer"></div>
+    <div class="vignette"></div>
+    <div id="notify-container"></div>
+    <div class="live-clock" id="live-clock">00:00:00 — 01.01.1970</div>
+
+    <div class="titlebar">
+        <i data-lucide="minus" class="ctrl" onclick="pywebview.api.minimize_window()"></i>
+        <i data-lucide="maximize" class="ctrl" onclick="pywebview.api.toggle_fullscreen()"></i>
+        <i data-lucide="x" class="ctrl" onclick="pywebview.api.close_window()"></i>
+    </div>
+
+    <div id="loader">
+        <div class="spinner"></div>
+        <p style="font-family:'Montserrat'; letter-spacing:3px; font-size:10px; opacity:0.5;">LOADING...</p>
+        <button class="skip-btn" onclick="skipLoading()">ПРОПУСТИТЬ</button>
+    </div>
+
+    <div class="app-container" id="main-ui">
+        <aside class="sidebar">
+            <div class="nav-group">
+                <i data-lucide="home" class="nav-item active" onclick="switchS('home')"></i>
+                <i data-lucide="user" class="nav-item" onclick="switchS('prof')"></i>
+                <i data-lucide="box" class="nav-item" onclick="switchS('tools')"></i>
+                <i data-lucide="terminal" class="nav-item" onclick="switchS('logs')"></i>
+                <i data-lucide="settings" class="nav-item" onclick="switchS('sett')"></i>
+            </div>
+            <i data-lucide="log-out" class="nav-item" onclick="pywebview.api.close_window()"></i>
+        </aside>
+
+        <main class="main-content">
+            <section id="s-home" class="screen active">
+                <div class="badge">LOADED</div>
+                <h1>DROPCULT<br>HUB</h1>
+                <p style="color:rgba(255,255,255,0.4); margin-bottom:40px; max-width:400px; font-size: 15px; line-height: 1.6;">Консоль управления активирована. Добро пожаловать, оператор.</p>
+                <button class="btn-play" onclick="switchS('tools')">Перейти в каталог</button>
+            </section>
+
+            <section id="s-prof" class="screen">
+                <div class="badge">DEVELOPER</div>
+                <div id="profile-render"></div>
+            </section>
+
+            <section id="s-tools" class="screen">
+                
+                <div id="view-games" class="sub-view active">
+                    <div class="badge">CHOOSE PLATFORM</div>
+                    <h1 style="font-size: 40px; margin-bottom: 30px;">БИБЛИОТЕКА</h1>
+                    <div class="game-grid">
+                        <div class="game-card" onclick="switchToolView('roblox')">
+                            <div class="game-card-bg" style="background-image: url('roblox.jpg');"></div>
+                            <div class="game-card-info"><h3>ROBLOX</h3><p>Tools & Automations</p></div>
+                        </div>
+                        <div class="game-card" onclick="switchToolView('cs2')">
+                            <div class="game-card-bg" style="background-image: url('cs2.jpg');"></div>
+                            <div class="game-card-info"><h3>CS 2</h3><p>External Scripts</p></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="view-roblox" class="sub-view">
+                    <div class="back-link" onclick="switchToolView('games')"><i data-lucide="arrow-left" size="14"></i> Назад к выбору</div>
+                    <div class="badge">ROBLOX COLLECTION</div>
+                    <h1 style="font-size: 40px; margin-bottom: 30px;">УТИЛИТЫ</h1>
+                    <div class="game-grid">
+                        <div class="game-card" onclick="openPanel('deathball')">
+                            <div class="game-card-bg" style="background-image: url('deathball.jpg');"></div>
+                            <div class="game-card-info"><h3>Deathball</h3><p>Vision bot automation</p></div>
+                        </div>
+                        <div class="game-card" onclick="openPanel('bladeball')">
+                            <div class="game-card-bg" style="background-image: url('bladeball.jpg');"></div>
+                            <div class="game-card-info"><h3>Blade Ball</h3><p>Auto Clicker Master</p></div>
+                        </div>
+                        <div class="game-card" onclick="openPanel('evade')">
+                            <div class="game-card-bg" style="background-image: url('evade.jpg');"></div>
+                            <div class="game-card-info"><h3>Evade</h3><p>Advanced Bhop Macro</p></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="view-cs2" class="sub-view">
+                    <div class="back-link" onclick="switchToolView('games')"><i data-lucide="arrow-left" size="14"></i> Назад к выбору</div>
+                    <div class="badge">CS2 COLLECTION</div>
+                    <h1 style="font-size: 40px; margin-bottom: 30px;">УТИЛИТЫ</h1>
+                    <div class="game-grid">
+                        <div class="game-card" onclick="openPanel('csbhop')">
+                            <div class="game-card-bg" style="background-image: url('cs2.jpg');"></div>
+                            <div class="game-card-info"><h3>CS2 JUMP</h3><p>Perfect Bhop Logic</p></div>
+                        </div>
+                        <div class="game-card" onclick="openPanel('recoil')">
+                            <div class="game-card-bg" style="background-image: url('cs2.jpg');"></div>
+                            <div class="game-card-info"><h3>ANTI RECOIL</h3><p>C++ Script Logic</p></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="panel-deathball" class="tools-panel">
+                    <div class="back-link" onclick="switchToolView('roblox')"><i data-lucide="arrow-left" size="14"></i> Назад к Roblox</div>
+                    <h1>DEATHBALL</h1>
+                    <div class="tool-config-card">
+                        <div class="dropper" style="margin-bottom: 20px;">
+                            <label style="font-size: 9px; opacity: 0.5; display: block; margin-bottom: 10px; font-weight: 800;">ACTIVATION BIND</label>
+                            <div class="drop-btn" onclick="toggleMenu('db-bind-menu')">
+                                <span id="cur-db-bind-name">Кнопка Z</span><i data-lucide="keyboard" size="14" style="margin-left:auto;"></i>
+                            </div>
+                            <div id="db-bind-menu" class="drop-menu">
+                                <div class="drop-item" onclick="setDBBind('Z', 'Кнопка Z')">Кнопка Z</div>
+                                <div class="drop-item" onclick="setDBBind('X', 'Кнопка X')">Кнопка X</div>
+                                <div class="drop-item" onclick="setDBBind('C', 'Кнопка C')">Кнопка C</div>
+                                <div class="drop-item" onclick="setDBBind('V', 'Кнопка V')">Кнопка V</div>
+                                <div class="drop-item" style="border-top:1px solid var(--border); color: var(--st-error);" onclick="setDBBind('NONE', 'ОТКЛЮЧЕНО')">ОТКЛЮЧИТЬ БИНД</div>
+                            </div>
+                        </div>
+
+                        <div class="setting-box" style="background: rgba(0,0,0,0.2); margin-bottom: 0; max-width: 100%;">
+                            <div>
+                                <h3 style="font-size: 16px;">Auto Parry External</h3>
+                                <p style="opacity:0.4; font-size:11px; margin-top:5px;">Автоматическая активация при обнаружении цели</p>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="db-toggle" onchange="toggleDeathball(this.checked)">
+                                <span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="panel-bladeball" class="tools-panel">
+                    <div class="back-link" onclick="switchToolView('roblox')"><i data-lucide="arrow-left" size="14"></i> Назад к Roblox</div>
+                    <h1>MACRO</h1>
+                    <div class="tool-config-card">
+                        <div style="display: flex; gap: 20px; align-items: flex-end; margin-bottom: 30px;">
+                            <div style="flex: 1;">
+                                <label style="font-size: 9px; opacity: 0.5; display: block; margin-bottom: 10px; font-weight: 800;">CPS SPEED</label>
+                                <input type="number" id="clicker-cps" class="config-input" value="100">
+                            </div>
+                            <div class="dropper" style="flex: 1;">
+                                <label style="font-size: 9px; opacity: 0.5; display: block; margin-bottom: 10px; font-weight: 800;">BIND KEY</label>
+                                <div class="drop-btn" onclick="toggleMenu('bb-menu')">
+                                    <span id="cur-bb-name">Клавиша X</span><i data-lucide="chevron-down" size="14" style="margin-left:auto;"></i>
+                                </div>
+                                <div id="bb-menu" class="drop-menu">
+                                    <div class="drop-item" onclick="setKey('bb', '0x58', 'Клавиша X')">Клавиша X</div>
+                                    <div class="drop-item" onclick="setKey('bb', '0x45', 'Клавиша E')">Клавиша E</div>
+                                    <div class="drop-item" onclick="setKey('bb', '0x46', 'Клавиша F')">Клавиша F</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:10px;">
+                            <button class="btn-play" style="flex:1" onclick="applyBB()">Старт</button>
+                            <button class="btn-play btn-stop" style="flex:1" onclick="pywebview.api.stop_clicker()">Стоп</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="panel-evade" class="tools-panel">
+                    <div class="back-link" onclick="switchToolView('roblox')"><i data-lucide="arrow-left" size="14"></i> Назад к Roblox</div>
+                    <h1>EVADE BHOP</h1>
+                    <div class="tool-config-card">
+                        <div class="dropper" style="margin-bottom: 30px;">
+                            <label style="font-size: 9px; opacity: 0.5; display: block; margin-bottom: 10px; font-weight: 800;">HOLD BIND</label>
+                            <div class="drop-btn" onclick="toggleMenu('evade-menu')">
+                                <span id="cur-evade-name">Пробел</span><i data-lucide="chevron-down" size="14" style="margin-left:auto;"></i>
+                            </div>
+                            <div id="evade-menu" class="drop-menu">
+                                <div class="drop-item" onclick="setKey('evade', '0x20', 'Пробел')">Пробел</div>
+                                <div class="drop-item" onclick="setKey('evade', '0xA0', 'L-SHIFT')">L-SHIFT</div>
+                                <div class="drop-item" onclick="setKey('evade', '0x11', 'CTRL')">CTRL</div>
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:10px;">
+                            <button class="btn-play" style="flex:1" onclick="applyEvade()">Старт</button>
+                            <button class="btn-play btn-stop" style="flex:1" onclick="pywebview.api.stop_jump()">Стоп</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="panel-csbhop" class="tools-panel">
+                    <div class="back-link" onclick="switchToolView('cs2')"><i data-lucide="arrow-left" size="14"></i> Назад к CS2</div>
+                    <h1>CS2 JUMP MACRO</h1>
+                    <div class="tool-config-card">
+                        <div class="dropper" style="margin-bottom: 30px;">
+                            <label style="font-size: 9px; opacity: 0.5; display: block; margin-bottom: 10px; font-weight: 800;">ACTIVATION KEY</label>
+                            <div class="drop-btn" onclick="toggleMenu('cs-menu')">
+                                <span id="cur-cs-name">Пробел</span><i data-lucide="chevron-down" size="14" style="margin-left:auto;"></i>
+                            </div>
+                            <div id="cs-menu" class="drop-menu">
+                                <div class="drop-item" onclick="setKey('cs', '0x20', 'Пробел')">Пробел</div>
+                                <div class="drop-item" onclick="setKey('cs', '0x12', 'ALT')">ALT</div>
+                            </div>
+                        </div>
+                        <div style="display:flex; gap:10px;">
+                            <button class="btn-play" style="flex:1" onclick="applyCSBhop()">Старт</button>
+                            <button class="btn-play btn-stop" style="flex:1" onclick="pywebview.api.stop_jump()">Стоп</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="panel-recoil" class="tools-panel">
+                    <div class="back-link" onclick="switchToolView('cs2')"><i data-lucide="arrow-left" size="14"></i> Назад к CS2</div>
+                    <h1>RECOIL CONTROL</h1>
+                    <div class="tool-config-card">
+                        <label style="font-size: 10px; opacity: 0.5; margin-bottom: 10px; display: block; font-weight: 800;">SENSITIVITY (1-10)</label>
+                        <input type="number" id="recoil-val" class="config-input" value="2" style="margin-bottom:30px;">
+                        <div style="display:flex; gap:10px;">
+                            <button class="btn-play" style="flex:1" onclick="pywebview.api.launch_recoil(document.getElementById('recoil-val').value)">Старт</button>
+                            <button class="btn-play btn-stop" style="flex:1" onclick="pywebview.api.stop_recoil()">Стоп</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section id="s-logs" class="screen">
+                <div class="badge">SYSTEM EVENTS</div>
+                <h1 style="font-size: 40px; margin-bottom: 20px;">ЖУРНАЛ</h1>
+                <div class="table-wrapper"><table><tbody id="logs-render"></tbody></table></div>
+            </section>
+
+            <section id="s-sett" class="screen">
+                <div class="badge">GLOBAL SETTINGS</div>
+                <h1 style="font-size: 40px; margin-bottom: 30px;">НАСТРОЙКИ</h1>
+                <div class="setting-box">
+                    <div><h3>Система логирования</h3><p style="opacity:0.4; font-size:12px; margin-top:5px;">Записывать действия в журнал событий</p></div>
+                    <label class="switch"><input type="checkbox" checked onchange="pywebview.api.set_logging_state(this.checked)"><span class="slider"></span></label>
+                </div>
+                <div class="setting-box">
+                    <div><h3>Active Overlay</h3><p style="opacity:0.4; font-size:12px; margin-top:5px;">Показывать мини-окно поверх всех окон</p></div>
+                    <label class="switch"><input type="checkbox" checked onchange="pywebview.api.toggle_overlay_window(this.checked)"><span class="slider"></span></label>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        lucide.createIcons();
+        let isReady = false;
+        let dbBindKey = 'Z'; // БИНД ПО УМОЛЧАНИЮ
+        let bBB = '0x58', bEvade = '0x20', bCS = '0x20';
+        /* Вставь это в секцию <script> твоего index.html */
+
+        // Глобальная переменная для предотвращения двойных вызовов из JS
+        let dbLock = false;
+
+        function toggleDeathball(state) {
+            if (dbLock) return;
+            dbLock = true;
+            
+            if(state) {
+                pywebview.api.launch_vision_bot();
+                showNotify("Deathball Bot: АКТИВИРОВАН", "success");
+            } else {
+                pywebview.api.stop_vision_bot();
+                showNotify("Deathball Bot: ВЫКЛЮЧЕН", "info");
+            }
+            
+            // Снимаем блокировку через полсекунды, чтобы пользователь не спамил кликами
+            setTimeout(() => { dbLock = false; }, 500);
+        }
+
+        // При нажатии на бинд (через кнопку в меню)
+        function setDBBind(key, name) {
+            document.getElementById('cur-db-bind-name').innerText = name;
+            document.querySelectorAll('.drop-menu').forEach(m => m.classList.remove('open'));
+            pywebview.api.set_db_bind_py(key);
+            showNotify(`Новый бинд: ${key}`, "success");
+}
+
+        window.addEventListener('pywebviewready', async () => {
+            const data = await pywebview.api.init_launcher();
+            renderProfile(data.profile);
+            if(!isReady) skipLoading();
+        });
+
+        function skipLoading() {
+            if(isReady) return;
+            isReady = true;
+            document.body.classList.add('ready');
+            setInterval(() => {
+                const now = new Date();
+                document.getElementById('live-clock').innerText = `${now.toLocaleTimeString('ru-RU')} — ${now.toLocaleDateString('ru-RU')}`;
+            }, 1000);
+            lucide.createIcons();
+        }
+
+        function switchToolView(viewId) {
+            document.querySelectorAll('.sub-view, .tools-panel').forEach(v => v.classList.remove('active'));
+            document.getElementById('view-' + viewId).classList.add('active');
+            lucide.createIcons();
+        }
+
+        function openPanel(panelId) {
+            document.querySelectorAll('.sub-view, .tools-panel').forEach(v => v.classList.remove('active'));
+            document.getElementById('panel-' + panelId).classList.add('active');
+            lucide.createIcons();
+        }
+
+        function switchS(n) {
+            document.querySelectorAll('.screen, .nav-item').forEach(el => el.classList.remove('active'));
+            document.getElementById('s-'+n).classList.add('active');
+            const navItems = document.querySelectorAll('.nav-item');
+            if (n === 'home') navItems[0].classList.add('active');
+            if (n === 'prof') navItems[1].classList.add('active');
+            if (n === 'tools') { navItems[2].classList.add('active'); switchToolView('games'); }
+            if (n === 'logs') { navItems[3].classList.add('active'); renderLogs(); }
+            if (n === 'sett') navItems[4].classList.add('active');
+            lucide.createIcons();
+        }
+
+        function toggleMenu(id) { 
+            document.querySelectorAll('.drop-menu').forEach(m => m.id !== id && m.classList.remove('open'));
+            document.getElementById(id).classList.toggle('open'); 
+        }
+
+        // --- ЛОГИКА DEATHBALL ---
+        function toggleDeathball(state) {
+            const checkbox = document.getElementById('db-toggle');
+            checkbox.checked = state;
+            
+            if(state) {
+                pywebview.api.launch_vision_bot();
+                showNotify("Deathball Auto Parry: ON", "success");
+            } else {
+                pywebview.api.stop_vision_bot();
+                showNotify("Deathball Auto Parry: OFF", "info");
+            }
+        }
+
+        function setDBBind(key, name) {
+            dbBindKey = key;
+            document.getElementById('cur-db-bind-name').innerText = name;
+            document.getElementById('db-bind-menu').classList.remove('open');
+            if(key === 'NONE') showNotify("Бинд отключен", "info");
+            else showNotify(`Бинд изменен на: ${key}`, "success");
+        }
+
+        // Глобальный слушатель клавиатуры
+        window.addEventListener('keydown', (e) => {
+            // Если бинд отключен (NONE), игнорируем нажатия
+            if (dbBindKey === 'NONE') return;
+
+            // Иначе проверяем совпадение
+            if (e.key.toUpperCase() === dbBindKey.toUpperCase()) {
+                const checkbox = document.getElementById('db-toggle');
+                toggleDeathball(!checkbox.checked);
+            }
+        });
+        // ------------------------
+
+        function setKey(type, code, name) {
+            if(type === 'bb') { bBB = code; document.getElementById('cur-bb-name').innerText = name; }
+            if(type === 'evade') { bEvade = code; document.getElementById('cur-evade-name').innerText = name; }
+            if(type === 'cs') { bCS = code; document.getElementById('cur-cs-name').innerText = name; }
+            document.querySelectorAll('.drop-menu').forEach(m => m.classList.remove('open'));
+        }
+
+        function applyBB() { pywebview.api.launch_clicker(document.getElementById('clicker-cps').value, bBB); }
+        function applyEvade() { pywebview.api.launch_jump(bEvade, "Roblox"); }
+        function applyCSBhop() { pywebview.api.launch_jump(bCS, "CS2"); }
+
+        async function renderLogs() {
+            const logs = await pywebview.api.get_logs();
+            document.getElementById('logs-render').innerHTML = logs.slice().reverse().map(l => `
+                <tr>
+                    <td style="width:85px; opacity:0.3; font-size:11px;">${l.time}</td>
+                    <td style="width:110px; font-weight:700;">${l.category}</td>
+                    <td style="opacity:0.6;">${l.action}</td>
+                    <td style="text-align:right;"><span style="color:var(--st-info); font-size:10px; font-weight:800;">${l.status}</span></td>
+                </tr>
+            `).join('');
+        }
+
+        function renderProfile(d) {
+            if(d && d.success) {
+                document.getElementById('profile-render').innerHTML = `
+                <div style="display:flex; gap:40px; background:rgba(255,255,255,0.02); padding:40px; border-radius:12px; border:1px solid var(--border); align-items:center; max-width:850px;">
+                    <img src="${d.avatarUrl}" style="width:160px; height:160px; border-radius:12px; border:1px solid var(--border);">
+                    <div>
+                        <p style="color:var(--accent); font-weight:800; font-size:12px; letter-spacing:1px">@${d.username.toUpperCase()}</p>
+                        <h2 style="font-family:'Montserrat'; font-size:42px; font-weight:900; margin: 5px 0;">${d.displayName}</h2>
+                        <p style="color:rgba(255,255,255,0.3); font-size:14px;">Системный профиль загружен.</p>
+                    </div>
+                </div>`;
+            }
+        }
+
+        function showNotify(text, type) {
+            const container = document.getElementById('notify-container');
+            const el = document.createElement('div');
+            el.className = `notify ${type}`; el.innerText = text;
+            container.appendChild(el);
+            setTimeout(() => el.classList.add('show'), 100);
+            setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 500); }, 3000);
+        }
+
+        window.onclick = (e) => { if (!e.target.closest('.dropper')) document.querySelectorAll('.drop-menu').forEach(m => m.classList.remove('open')); }
+    </script>
+</body>
+</html>
